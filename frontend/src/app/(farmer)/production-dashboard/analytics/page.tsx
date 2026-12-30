@@ -84,326 +84,38 @@ import {
   type DateRangePreset,
 } from "../../farmer/farmer-analytics";
 import { getProductionTypesForLivestock } from "../production-wizard";
+import {
+  DOMAIN_META,
+  FEED_TYPE_LABELS,
+  TYPE_ICON,
+  calculateThi,
+  thiColor,
+  type AnalyticsDomain,
+  type BreedingAnalytics,
+  type BreedingItem,
+  type DomainConfigEntry,
+  type FeedingAnalytics,
+  type MilkForecastResponse,
+  type PrescriptiveItem,
+} from "./types";
+import { PrescriptiveCard } from "./components/prescriptive-card";
 
-const TYPE_ICON = {
-  milk: Milk,
-  meat: Beef,
-  eggs: Egg,
-  wool: Package,
-} satisfies Record<ProductionType, typeof Milk>;
-
-interface BreedingAnalytics {
-  total_records: number;
-  active_gestations: number;
-  due_soon: number;
-  pending_check_count: number;
-  estimated_due_soon: number;
-  calved_count: number;
-  open_count: number;
-  conception_rate_pct: number | null;
-  by_type: {
-    artificial_insemination: number;
-    natural_service: number;
-    embryo_transfer: number;
-  };
-}
-
-interface BreedingItem {
-  id: number;
-  dam: number;
-  dam_tag?: string;
-  breeding_date: string;
-  breeding_type: string;
-  sire_tag_or_code: string;
-  technician_or_inseminator: string;
-  expected_due_date?: string;
-  days_until_due?: number | null;
-  gestation_progress_pct?: number;
-  status: string;
-  notes: string;
-}
-
-interface FeedingAnalytics {
-  total_feed_kg: number;
-  total_cost_php: number;
-  current_month_feed_kg: number;
-  current_month_cost_php: number;
-  by_feed_type: Record<
-    string,
-    {
-      label: string;
-      quantity_kg: number;
-      cost_php: number;
-      logs_count: number;
-    }
-  >;
-  daily_trend: Array<{
-    date: string;
-    quantity_kg: number;
-    cost_php: number;
-  }>;
-}
-
-interface MilkForecastResponse {
-  status: "READY" | "NOT_READY";
-  data_source: "farmer_recorded_livestock_logs" | "approved_livestock_records" | "synthetic_demo";
-  demonstration_available?: boolean;
-  livestock: {
-    id: number;
-    tag_number: string;
-    livestock_type: string;
-    breed: string | null;
-    sex: string | null;
-    age_years: number | null;
-    days_since_calving: number | null;
-  };
-  observation_count: number;
-  observation_unit?: string;
-  missing_calendar_intervals?: number;
-  missing_calendar_days?: number;
-  missing_calendar_dates?: string[];
-  missing_calendar_dates_truncated?: boolean;
-  minimum_history_required: number;
-  horizon_days: number;
-  history: Array<{ date: string; milk_liters: number }>;
-  forecast: Array<{ date: string; expected_liters: number }>;
-  selected_model?: string;
-  baseline_model?: string;
-  features_used: string[];
-  reason?: string;
-  limitations: string;
-  evaluation: null | {
-    methodology: string;
-    train_samples: number;
-    test_samples: number;
-    results: Array<{ name: string; mae: number; rmse: number; r2: number | null }>;
-  };
-  weather: {
-    provider: string;
-    location_source: string;
-    location_name?: string | null;
-    available: boolean;
-    used_in_forecast: boolean;
-    message: string | null;
-    timeline?: Array<{
-      date: string;
-      temperature_c: number | null;
-      humidity_pct: number | null;
-      precipitation_mm: number | null;
-    }>;
-  };
-}
-
-function calculateThi(temperatureC: number | null | undefined, humidity: number | null | undefined) {
-  if (temperatureC == null || humidity == null) return null;
-  const temperatureF = (temperatureC * 9) / 5 + 32;
-  return temperatureF - (0.55 - 0.0055 * humidity) * (temperatureF - 58);
-}
-
-function thiColor(thi: number | null) {
-  if (thi == null) return "#cbd5e1";
-  if (thi < 60) return "#3b82f6";
-  if (thi < 68) return "#22c55e";
-  if (thi < 72) return "#eab308";
-  if (thi < 80) return "#f97316";
-  return "#ef4444";
-}
-
-const FEED_TYPE_LABELS: Record<string, string> = {
-  FORAGE: "Fresh Forage & Grass",
-  SILAGE_HAY: "Silage & Hay",
-  CONCENTRATE: "Concentrate & Mash",
-  BYPRODUCTS: "Agricultural Byproducts",
-  MINERALS: "Minerals & Supplements",
-};
-
-type AnalyticsDomain = "milk" | "meat" | "breeding" | "feeding";
-
-const DOMAIN_CONFIG: Record<
-  AnalyticsDomain,
-  {
-    title: string;
-    badge: string;
-    badgeClass: string;
-    icon: React.ReactNode;
-    description: string;
-  }
-> = {
-  milk: {
-    title: "Milk production",
-    badge: "Dairy Sector",
-    badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-200",
-    icon: <Milk className="size-6 sm:size-7 text-emerald-700 shrink-0" />,
-    description: "Daily milking session yields, supervised ML out-of-sample forecaster with Open-Meteo weather features, and 6-month dairy revenue trajectory.",
-  },
-  meat: {
-    title: "Meat yield",
-    badge: "Meat & Biomass",
-    badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
-    icon: <Beef className="size-6 sm:size-7 text-amber-700 shrink-0" />,
-    description: "Recorded meat yields, live herd biomass, official DA carcass dressing percentage calculations, and 6-month meat output trajectory.",
-  },
-  breeding: {
-    title: "Breeding & Insemination",
-    badge: "Reproduction",
-    badgeClass: "bg-sky-50 text-sky-800 border-sky-200",
-    icon: <HeartHandshake className="size-6 sm:size-7 text-sky-700 shrink-0" />,
-    description: "Active gestations, expected calving countdowns (≤30 days), artificial insemination vs natural bull service, and pregnancy success rates.",
-  },
-  feeding: {
-    title: "Feeding & Rations",
-    badge: "Nutrition & Cost",
-    badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-200",
-    icon: <Wheat className="size-6 sm:size-7 text-emerald-700 shrink-0" />,
-    description: "Herd daily feed intake trends, 14-day rolling averages, ration category breakdowns, and cumulative feed expenditure tracking.",
-  },
-};
-
-interface PrescriptiveItem {
-  rule: string;
-  category: string;
-  severity: "HIGH" | "MEDIUM" | "OPTIMAL";
-  title: string;
-  reason: string;
-  evidence: Record<string, string | number>;
-  action: string;
-  actionHref?: string;
-  actionLabel?: string;
-}
-
-function PrescriptiveCard({
-  title,
-  description,
-  recommendations,
-}: {
-  title: string;
-  description: string;
-  recommendations: PrescriptiveItem[];
-}) {
-  if (recommendations.length === 0) return null;
-
-  return (
-    <Card className="rounded-3xl border-slate-200/90 bg-white shadow-holo-card overflow-hidden">
-      <CardHeader className="pb-3 border-b border-slate-100 bg-gradient-to-r from-emerald-50/70 via-white to-amber-50/50">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <div>
-            <CardTitle className="font-display text-base font-bold text-slate-900 flex items-center gap-2">
-              <CheckCircle2 className="size-4.5 text-emerald-700" />
-              <span>{title}</span>
-            </CardTitle>
-            <CardDescription className="text-xs text-slate-500 font-medium">
-              {description}
-            </CardDescription>
-          </div>
-          <Badge variant="outline" className="font-mono text-[10px] text-emerald-800 bg-emerald-50 border-emerald-200 w-fit">
-            {recommendations.length} Active Action{recommendations.length === 1 ? "" : "s"}
-          </Badge>
-        </div>
-      </CardHeader>
-
-      <CardContent className="p-5 space-y-4">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {recommendations.map((rec) => {
-            const isHigh = rec.severity === "HIGH";
-            const isMedium = rec.severity === "MEDIUM";
-            const borderClass = isHigh
-              ? "border-l-4 border-l-rose-500 border-slate-200"
-              : isMedium
-              ? "border-l-4 border-l-amber-500 border-slate-200"
-              : "border-l-4 border-l-emerald-500 border-slate-200";
-            const badgeClass = isHigh
-              ? "bg-rose-100 text-rose-900 border-rose-300"
-              : isMedium
-              ? "bg-amber-100 text-amber-900 border-amber-300"
-              : "bg-emerald-100 text-emerald-900 border-emerald-300";
-            const badgeLabel = isHigh
-              ? "High Priority"
-              : isMedium
-              ? "Action Recommended"
-              : "Optimal / Opportunity";
-
-            return (
-              <div
-                key={rec.rule}
-                className={`rounded-2xl border bg-white p-4 space-y-3 shadow-2xs ${borderClass}`}
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="outline" className={`font-mono text-[10px] font-bold ${badgeClass}`}>
-                        {badgeLabel}
-                      </Badge>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 font-mono">
-                        {rec.category}
-                      </span>
-                    </div>
-                    <h4 className="font-display text-sm font-bold text-slate-900">
-                      {rec.title}
-                    </h4>
-                  </div>
-                  <span className="font-mono text-[10px] text-slate-400 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200/80">
-                    {rec.rule}
-                  </span>
-                </div>
-
-                <p className="text-xs text-slate-600 leading-relaxed font-medium">
-                  {rec.reason}
-                </p>
-
-                {/* Quantified Live Farm Evidence */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-                  {Object.entries(rec.evidence).map(([label, value]) => (
-                    <div
-                      key={label}
-                      className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-2 text-xs"
-                    >
-                      <span className="block text-[10px] font-mono text-slate-500 truncate">
-                        {label}
-                      </span>
-                      <span className="font-mono text-xs font-bold text-slate-900 block truncate">
-                        {String(value)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Recommended Action */}
-                <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-3 flex items-start gap-2.5">
-                  <CheckCircle2 className="size-4 text-emerald-700 shrink-0 mt-0.5" />
-                  <div className="text-xs space-y-2 flex-1">
-                    <div>
-                      <span className="font-bold text-emerald-950 block">
-                        Recommended Farm Action:
-                      </span>
-                      <p className="text-emerald-900 font-medium leading-relaxed mt-0.5">
-                        {rec.action}
-                      </p>
-                    </div>
-                    {rec.actionHref && rec.actionLabel && (
-                      <div>
-                        <Button
-                          asChild
-                          size="sm"
-                          variant="outline"
-                          className="h-7 rounded-lg border-emerald-300 bg-white text-emerald-900 hover:bg-emerald-100 text-[11px] font-bold px-2.5"
-                        >
-                          <Link href={rec.actionHref}>
-                            <span>{rec.actionLabel}</span>
-                            <ArrowUpRight className="ml-1 size-3.5 text-emerald-700" />
-                          </Link>
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
+const DOMAIN_CONFIG: Record<AnalyticsDomain, DomainConfigEntry> = Object.fromEntries(
+  (Object.keys(DOMAIN_META) as AnalyticsDomain[]).map((key) => {
+    const meta = DOMAIN_META[key];
+    const IconComp = meta.iconComponent;
+    return [
+      key,
+      {
+        title: meta.title,
+        badge: meta.badge,
+        badgeClass: meta.badgeClass,
+        icon: <IconComp className={meta.iconClass} />,
+        description: meta.description,
+      },
+    ];
+  }),
+) as Record<AnalyticsDomain, DomainConfigEntry>;
 
 export default function ProductionAnalyticsPage() {
   const [selectedDomain, setSelectedDomain] = useState<AnalyticsDomain | null>(null);

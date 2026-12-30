@@ -17,7 +17,7 @@ for the checks performed and their limits.
 | SIBAT | Verify permitted field submissions within the assigned scope; submit quarterly census; manage scoped programs and review queues. |
 | CBAT | View and verify permitted inventory records; receive scoped inventory and health notifications; view health reports; record approved-case resolution. |
 | MAO | Manage registration documents/accounts and assignments; make municipal approval decisions; manage programs, reports and analytics; record case resolution. |
-| Auction | Encode inspection/intake and ownership certificates; correct returned submissions; use gate/registry tools. |
+| Auction | Encode inspection/intake and finalize ownership transfer certificates (including walk-in outside Padre Garcia gate check-ins); correct returned inspection submissions; use gate summaries, arrivals chart, and registry tools. |
 | Slaughterhouse staff | Submit and correct their aggregate slaughter totals; view permitted records. |
 
 Backend authorization also recognizes `ADMIN` on designated municipal operations
@@ -46,8 +46,11 @@ still recognize `REJECTED` to display legacy records without treating them as
 active review work.
 
 Census is submitted by SIBAT as `VERIFIED`, then approved or returned by MAO/Admin.
-Auction inspection and ownership certificates have their own municipal review
-paths. Do not assume every domain uses an identical sequence.
+Auction inspections are submitted as `PENDING` (or forwarded as `VERIFIED`) and
+approved or returned by MAO/Admin. Ownership transfer certificates are encoded and
+finalized directly by `AUCTION` (or `ADMIN`) with MAO read-only oversight.
+Farmer `ProductionRecord` logs are private to the owning Farmer and do not enter
+a SIBAT/MAO approval queue. Do not assume every domain uses an identical sequence.
 
 ### Disease follow-up and resolution
 
@@ -101,7 +104,7 @@ requests. Notification ownership remains enforced server-side.
 | Livestock | Individual registry, herd membership/photos, QR identity, census, ownership certificates and gate records. |
 | Production | Species-appropriate milk/meat/eggs/wool records, weight logs, calving, live sales and supported inventory events. |
 | Health | Disease/mortality reporting, verification and approval, evidence, case follow-up and official resolution. |
-| Auction and slaughterhouse | Inspection/clearance workflows, approved public clearance verification, aggregate slaughter totals and municipal review. |
+| Auction and slaughterhouse | Inspection/clearance workflows, approved public clearance verification, Auction gate check-ins (separating `LOCAL` and `EXTERNAL` outside-municipality sellers), historical gate summaries with date-filtered arrivals chart, aggregate slaughter totals, and municipal review. |
 | Community | Announcements, published public shares, programs, offered times, bookings, capacity and attendance. |
 | Monitoring | Scoped notifications, dashboards, report previews, server-side PDF/XLSX exports and GIS layers. |
 | Imports | Role-restricted validation/import stages, templates, batch history and error downloads. |
@@ -116,9 +119,12 @@ from Farmer inventory.
 - **Descriptive:** counts and aggregates derive from stored, authorized records;
   official population follows the individual-animal rules above.
 - **Aggregate forecasts:** scoped approved monthly data, baseline comparisons,
-  chronological rolling-origin evaluation, and candidate statistical/ML models.
-  Forecast horizons are validated from 1 to 12 months. Insufficient history is
-  reported explicitly; a forecast output alone does not establish field accuracy.
+  chronological rolling-origin evaluation, dynamic seasonal slaughter forecasting,
+  and candidate statistical/ML models. Forecast horizons are validated from 1 to
+  12 months. Insufficient history is reported explicitly; a forecast output alone
+  does not establish field accuracy.
+- **Cattle profile & market prices:** cached/precomputed reference price snapshots
+  for faster responses (`cattle_price.py` and `analytics/views.py`).
 - **Individual milk:** the real-history path checks animal eligibility and requires
   sufficient approved daily records. Synthetic demo cows/data are a separate,
   explicitly selected source; demo scores are not operational validation results.
@@ -136,8 +142,10 @@ from Farmer inventory.
   scoped ORM queries. MAO/Admin can also request an exact farmer's current
   approved-active individual livestock count; ambiguous names are clarified,
   and SIBAT cannot run farmer-specific queries. A separate
-  TF-IDF/logistic-regression experiment is used for offline comparison; it is
-  not the live general-purpose language engine.
+  TF-IDF/logistic-regression experiment is used for offline comparison, alongside
+  an offline XLM-RoBERTa experiment (`nlp_xlmr_experiment.py`); neither replaces
+  the live rules-first engine. Optional LLM explanation support (Groq) is
+  disabled by default and gated behind explicit environment flags.
 
 ## Technology and source layout
 
@@ -251,13 +259,31 @@ be seeded separately; clean the current scenario before switching.
 service. Review root `.env.example` for local overrides. The frontend API base
 is `http://localhost:8000` without an extra `/api` suffix.
 
-Production Docker targets use Gunicorn for Django and a Next production build.
+Production Docker targets use Gunicorn (`backend/gunicorn.conf.py`: 1 worker,
+`gthread`, 2 threads, 150s timeout) for Django and a Next production build.
 The production frontend build requires a public backend URL, for example:
 `docker build --build-arg NEXT_PUBLIC_API_URL=https://api.example.org -f frontend/Dockerfile frontend`.
 Migration execution, persistent media/R2, SMTP, static files and HTTPS also need
 explicit deployment configuration. The existing
 `build.sh` scripts install requirements, collect static files and apply migrations;
 root `start.sh` starts development processes.
+
+### Performance notes and known limits
+
+- **Fixed recently:** ownership transfer list/detail endpoints now eager-load
+  `previous_owner__barangay` and `new_owner__barangay` via `select_related()` to
+  eliminate N+1 queries; `frontend/src/lib/offline-api-cache.ts` serializes
+  responses once and skips caching payloads larger than 512 KB to prevent
+  `localStorage` quota thrashing.
+- **Caching:** analytics endpoints (dashboard summary, diagnostics, prescriptive
+  recommendations, cattle profile prices, weather) use Django's cache framework
+  (currently defaulting to in-process `LocMemCache`; configure a shared cache such
+  as Redis before scaling beyond 1 Gunicorn worker).
+- **Still open for large datasets:** global DRF pagination is not enabled by
+  default (high-volume endpoints such as `ownership-transfers` and `inspections`
+  still return full lists), some `status`/date columns lack explicit composite
+  indexes, heavy forecasts run synchronously inside the 2-thread Gunicorn process,
+  and the SIBAT/CBAT notification inbox query uses per-domain subqueries.
 
 An optional `NEXT_OUTPUT_DIR=.next-qa` can isolate a second local frontend's cache
 without stopping an existing developer server. Reset it for ordinary builds.

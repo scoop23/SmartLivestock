@@ -60,189 +60,24 @@ import {
 import { OwnershipTransferCertificateDialog } from "@/app/components/ownership-transfer-certificate-dialog";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-
-type OwnerType = "REGISTERED_FARMER" | "EXTERNAL_INDIVIDUAL" | "COMPANY" | "TRADER" | "OTHER";
-type LivestockTypeOption = { id: number; name: string };
-type FarmerLookup = {
-  id: number;
-  name: string;
-  username: string;
-  email: string;
-  rsbsa_number: string;
-  address: string;
-  barangay: string;
-};
-type FarmerAnimal = {
-  id: number;
-  tag_number: string;
-  livestock_type_name: string;
-  sex: string;
-  breed: string;
-  weight: string | null;
-  age: string | null;
-  ownership_certificate_number: string;
-  registration_status: "PENDING" | "VERIFIED" | "APPROVED" | "SUBJECT_TO_REVISION" | "REJECTED";
-  transfer_eligible: boolean;
-  sale_intent: { target_date: string | null; target_destination: string; notes: string } | null;
-};
-type TransferTraits = {
-  sex_at_transfer: string; age_at_transfer: string; breed_at_transfer: string;
-  weight_at_transfer_kg: string; animal_description: string; municipality_brand: string; owner_brand: string;
-};
-function recordedTraits(animal: FarmerAnimal): TransferTraits {
-  return {
-    sex_at_transfer: ["MALE", "FEMALE"].includes(animal.sex?.toUpperCase()) ? animal.sex.toUpperCase() : "",
-    age_at_transfer: animal.age || "", breed_at_transfer: animal.breed || "",
-    weight_at_transfer_kg: animal.weight || "",
-    animal_description: "",
-    municipality_brand: "", owner_brand: "",
-  };
-}
-type Transfer = {
-  id: number;
-  livestock: number | null;
-  previous_owner: number | null;
-  livestock_tag: string;
-  livestock_type_name: string;
-  new_owner: number | null;
-  previous_owner_name: string;
-  new_owner_name: string;
-  transfer_certificate_number: string;
-  transfer_date: string;
-  purchase_price: string | null;
-  status: string;
-  owner_type: OwnerType;
-  external_owner_name: string;
-  external_owner_address: string;
-  original_certificate_number: string;
-  municipality: string;
-  province: string;
-  external_seller_name: string;
-  external_seller_address: string;
-  external_livestock_type: string;
-  external_livestock_tag_number: string;
-  origin_municipality: string;
-  origin_province: string;
-  animal_description: string;
-  breed_at_transfer: string;
-  weight_at_transfer_kg: string | null;
-  sex_at_transfer: string;
-  age_at_transfer: string;
-  municipality_brand: string;
-  owner_brand: string;
-  can_edit: boolean;
-};
-
-type OwnershipTransferSubmission = {
-  values: Record<string, FormDataEntryValue | null>;
-  transferId?: number;
-  animalCount: number;
-  buyerName: string;
-  isCorrection: boolean;
-  isOutsideLivestock: boolean;
-};
-
-function getLocalDateInputValue() {
-  const date = new Date();
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
-
-function getOwnershipTransferLoadError(error: unknown, fallback: string) {
-  const requestError = httpError(error);
-  const status = requestError?.response?.status;
-  const detail = requestError?.response?.data?.detail || requestError?.response?.data?.error;
-
-  if (status === 401) return "Your session has expired. Sign in again, then reload this page.";
-  if (status === 403) return "Your account is missing Auction access for this request. Ask an administrator to verify its role.";
-  if (status === 404) return detail || "The Farmer or livestock record could not be found.";
-  if (status && status >= 500) return `${fallback} The server returned an error (HTTP ${status}); check the Django logs and database migrations.`;
-  if (detail) return typeof detail === "string" ? detail : fallback;
-  if (!requestError?.response) return "Could not reach the livestock server. Check that the backend is running and try again.";
-  return `${fallback} (HTTP ${status}).`;
-}
-
-
-const CowHeadIcon = ({ className }: { className?: string }) => (
-  <Icon iconNode={cowHead} className={className} />
-);
-
-function formatTransferDate(dateStr: string | null | undefined): string {
-  if (!dateStr) return "Not specified";
-  const parts = dateStr.split("-");
-  if (parts.length === 3) {
-    const [year, month, day] = parts;
-    const date = new Date(Number(year), Number(month) - 1, Number(day));
-    if (!isNaN(date.getTime())) {
-      return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-    }
-  }
-  return dateStr;
-}
-
-function renderTransferStatus(status: string) {
-  const norm = (status || "").toUpperCase();
-  if (norm === "APPROVED" || norm === "COMPLETED") {
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
-        <Check className="size-3 text-emerald-600" />
-        <span>Approved</span>
-      </span>
-    );
-  }
-  if (norm.includes("PENDING") || norm === "SUBMITTED" || norm === "FOR_REVIEW") {
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
-        <Clock className="size-3 text-amber-600" />
-        <span>Pending MAO Review</span>
-      </span>
-    );
-  }
-  if (norm.includes("REJECT") || norm.includes("RETURN")) {
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700">
-        <X className="size-3 text-rose-600" />
-        <span>Returned / Rejected</span>
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
-      <span>{status.replaceAll("_", " ")}</span>
-    </span>
-  );
-}
-
-function TransferFieldLabel({
-  htmlFor,
-  label,
-  help,
-}: {
-  htmlFor: string;
-  label: string;
-  help: string;
-}) {
-  return (
-    <div className="flex items-center gap-1.5">
-      <Label htmlFor={htmlFor} className="text-xs font-semibold text-slate-700">
-        {label}
-      </Label>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            aria-label={`Help: ${label.replace(/\s*\(optional\)$/i, "")}`}
-            className="inline-flex size-4 shrink-0 items-center justify-center rounded-full text-slate-400 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-          >
-            <Info className="size-3.5" />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent side="top" align="start" className="max-w-xs leading-relaxed">
-          {help}
-        </TooltipContent>
-      </Tooltip>
-    </div>
-  );
-}
+import {
+  formatTransferDate,
+  getLocalDateInputValue,
+  getOwnershipTransferLoadError,
+  recordedTraits,
+  type FarmerAnimal,
+  type FarmerLookup,
+  type LivestockTypeOption,
+  type OwnerType,
+  type OwnershipTransferSubmission,
+  type Transfer,
+  type TransferTraits,
+} from "./types";
+import {
+  CowHeadIcon,
+  TransferFieldLabel,
+  renderTransferStatus,
+} from "./components/transfer-ui-helpers";
 
 export default function AuctionOwnershipTransfersPage() {
   const queryClient = useQueryClient();

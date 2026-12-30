@@ -8,6 +8,7 @@
 const CACHE_PREFIX = "smartlivestock_apicache:";
 const INDEX_KEY = "smartlivestock_apicache_index";
 const MAX_CACHE_ENTRIES = 150;
+const MAX_CACHE_ENTRY_BYTES = 512 * 1024; // Skip oversized responses (>512 KB) to avoid blocking the UI thread
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 interface CacheEnvelope<T = unknown> {
@@ -105,23 +106,32 @@ export function saveApiCache(
   const key = buildApiCacheKey(url, params, baseURL);
   if (!key) return;
 
+  const envelope: CacheEnvelope = {
+    timestamp: Date.now(),
+    data,
+  };
+
+  let serialized: string;
   try {
-    const envelope: CacheEnvelope = {
-      timestamp: Date.now(),
-      data,
-    };
-    localStorage.setItem(key, JSON.stringify(envelope));
+    serialized = JSON.stringify(envelope);
+  } catch {
+    return;
+  }
+
+  // Avoid exhausting localStorage (~5 MB limit) or triggering prune+retry churn on huge lists
+  if (serialized.length > MAX_CACHE_ENTRY_BYTES) {
+    return;
+  }
+
+  try {
+    localStorage.setItem(key, serialized);
     trackCacheKey(key);
   } catch (err) {
-    // Quota exceeded: prune older entries and try once more
+    // Quota exceeded: prune older entries and try once more with the already-serialized payload
     console.warn("[SmartLivestock Cache] Quota warning, pruning old cache entries...", err);
     pruneOldCacheEntries();
     try {
-      const envelope: CacheEnvelope = {
-        timestamp: Date.now(),
-        data,
-      };
-      localStorage.setItem(key, JSON.stringify(envelope));
+      localStorage.setItem(key, serialized);
       trackCacheKey(key);
     } catch {
       // Storage completely full, gracefully skip

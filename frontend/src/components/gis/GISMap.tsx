@@ -7,7 +7,7 @@ import type { GeoJSON as LeafletGeoJSON, Layer, LeafletMouseEvent, Path } from "
  * SmartLivestock GIS — Interactive Map Canvas (`GISMap.tsx`)
  * ============================================================================
  * 
- * ARCHITECTURAL CONCEPTS & LEARNING GUIDE (For Student Defense / Presentation):
+ * ARCHITECTURAL CONCEPTS & LEARNING GUIDE (For Defense / Presentation):
  * ----------------------------------------------------------------------------
  * 
  * 1. WHY DYNAMIC SSR-SAFE IMPORTS (`{ ssr: false }`) ARE MANDATORY:
@@ -49,20 +49,20 @@ import padreGarciaGeojson from '@/data/padre-garcia-barangays.json';
 import type { FeatureCollection } from 'geojson';
 import 'leaflet/dist/leaflet.css';
 import dynamic from 'next/dynamic';
-import React,{ useEffect,useLayoutEffect,useMemo,useRef,useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Giro3DBarangayView } from './Giro3DBarangayView';
 import { groupMovementRoutes, movementEndpointMatches } from './movement-routes';
 import {
-AdjacentDiseaseAlert,
-BarangayGISData,
-DiseaseSubMode,
-GISUserScope,
-MapLayer,
-Movement3DDisplayMode,
-MovementRecord,
-SimulationColorMode,
-SimulatedBarangayState,
-ViewMode,
+  AdjacentDiseaseAlert,
+  BarangayGISData,
+  DiseaseSubMode,
+  GISUserScope,
+  MapLayer,
+  Movement3DDisplayMode,
+  MovementRecord,
+  SimulationColorMode,
+  SimulatedBarangayState,
+  ViewMode,
 } from './types';
 
 // Dynamic SSR-safe imports for Leaflet components
@@ -448,6 +448,8 @@ export function GISMap({
     barangaysByName,
     activeLayer,
     diseaseSubMode,
+    simulatedStates,
+    simulationColorMode,
     showAdjacentOutbreakColor,
     showAdjacentOutbreakDots,
     showAdjacentDiseaseAlerts,
@@ -731,18 +733,18 @@ export function GISMap({
       const fillColor = hasReportAlert
         ? '#ef4444' // Red: precautionary recent-report alert
         : isMonitoring
-        ? '#f97316' // Orange: Precautionary monitoring radius (0 cases)
-        : '#10b981'; // Green: no qualifying report alert in this layer
+          ? '#f97316' // Orange: Precautionary monitoring radius (0 cases)
+          : '#10b981'; // Green: no qualifying report alert in this layer
 
       const borderColor = isSelected
         ? '#ffffff'
         : isInScope
-        ? (isFarmerRole ? '#ffffff' : '#38bdf8') // Highlight own registered/assigned barangay
-        : hasReportAlert
-        ? '#dc2626'
-        : isMonitoring
-        ? '#ea580c'
-        : '#059669';
+          ? (isFarmerRole ? '#ffffff' : '#38bdf8') // Highlight own registered/assigned barangay
+          : hasReportAlert
+            ? '#dc2626'
+            : isMonitoring
+              ? '#ea580c'
+              : '#059669';
 
       return {
         fillColor,
@@ -841,8 +843,8 @@ export function GISMap({
       !lType || lType.toLowerCase() === 'cattle'
         ? `${lHeads} cattle`
         : lType.toUpperCase() === 'ALL'
-        ? `${lHeads} total livestock`
-        : `${lHeads} ${lType.toLowerCase()}`;
+          ? `${lHeads} total livestock`
+          : `${lHeads} ${lType.toLowerCase()}`;
     if (layer === 'disease') {
       if (subMode === 'simulation' && simState) {
         if (!simState.hasLivestock && simState.cases === 0) {
@@ -856,16 +858,16 @@ export function GISMap({
           data.active_cases > 0
             ? 'MORE RECENT REPORTS'
             : data.disease_cases > 0
-            ? 'EARLIER REPORTS'
-            : 'NO REPORTS SHOWN';
+              ? 'EARLIER REPORTS'
+              : 'NO REPORTS SHOWN';
         tooltipMetric = `${trendStatus} (${data.active_cases} recent reports, ${data.disease_cases} earlier reports)`;
       } else {
         const riskLabel =
           data.disease_risk === 'high'
             ? '🚨 RECENT APPROVED REPORT ALERT'
             : data.disease_risk === 'medium'
-            ? '⚠️ NEAR A REPORT LOCATION'
-            : '✅ NO RECENT REPORT SHOWN';
+              ? '⚠️ NEAR A REPORT LOCATION'
+              : '✅ NO RECENT REPORT SHOWN';
         const distInfo = data.disease_risk === 'medium' && data.nearest_outbreak
           ? ` • ${data.nearest_outbreak_dist_km ?? ''} km from ${data.nearest_outbreak}`
           : '';
@@ -991,35 +993,35 @@ export function GISMap({
       Object.keys(barangaysByName).length > 0
         ? barangaysByName
         : (padreGarciaGeojson.features.reduce((acc, f) => {
-            const n = f.properties.name;
-            acc[n] = {
-              name: n,
-              db_name: n,
-              barangay_id: null,
-              position: [13.8741, 121.2529],
-              cattle: 0,
-              total_livestock: 0,
-              species_breakdown: [],
-              farmers_count: 0,
-              batches_count: 0,
-              disease_cases: 0,
-              active_cases: 0,
-              affected_heads: 0,
-              disease_risk: 'low',
-              recent_diseases: [],
-              milk: 0,
-              meat: 0,
-              farmer_meat: 0,
-              slaughter_yield: 0,
-              slaughter_heads: 0,
-              mortality: 0,
-              mortality_causes: [],
-              movement_out: 0,
-              movement_in: 0,
-              inspections_count: 0,
-            };
-            return acc;
-          }, {} as Record<string, BarangayGISData>));
+          const n = f.properties.name;
+          acc[n] = {
+            name: n,
+            db_name: n,
+            barangay_id: null,
+            position: [13.8741, 121.2529],
+            cattle: 0,
+            total_livestock: 0,
+            species_breakdown: [],
+            farmers_count: 0,
+            batches_count: 0,
+            disease_cases: 0,
+            active_cases: 0,
+            affected_heads: 0,
+            disease_risk: 'low',
+            recent_diseases: [],
+            milk: 0,
+            meat: 0,
+            farmer_meat: 0,
+            slaughter_yield: 0,
+            slaughter_heads: 0,
+            mortality: 0,
+            mortality_causes: [],
+            movement_out: 0,
+            movement_in: 0,
+            inspections_count: 0,
+          };
+          return acc;
+        }, {} as Record<string, BarangayGISData>));
 
     const isFarmerRole = (userScope?.role || '').toUpperCase() === 'FARMER' || userScope?.scope === 'OWN_BARANGAY';
     const rawList = Object.values(sourceMap);
@@ -1034,12 +1036,12 @@ export function GISMap({
         selectedLivestockType?.toLowerCase() === 'sheep'
           ? '🐑'
           : selectedLivestockType?.toLowerCase() === 'swine'
-          ? '🐖'
-          : selectedLivestockType?.toLowerCase() === 'goat'
-          ? '🐐'
-          : selectedLivestockType === 'ALL'
-          ? '🐾'
-          : '🐄';
+            ? '🐖'
+            : selectedLivestockType?.toLowerCase() === 'goat'
+              ? '🐐'
+              : selectedLivestockType === 'ALL'
+                ? '🐾'
+                : '🐄';
       let statText = isInScope ? `${lHeads}${lIcon}` : '—';
 
       if (activeLayer === 'disease') {
@@ -1048,8 +1050,8 @@ export function GISMap({
           statText = !simState.hasLivestock && simState.cases === 0
             ? '— no livestock'
             : simulationColorMode === 'pressure'
-            ? `⚡${(simState.transmissionPressure * 100).toFixed(0)}%`
-            : `${simState.cases} case${simState.cases === 1 ? '' : 's'}`;
+              ? `⚡${(simState.transmissionPressure * 100).toFixed(0)}%`
+              : `${simState.cases} case${simState.cases === 1 ? '' : 's'}`;
         } else {
           const risk = b.disease_risk;
           const hasReportAlert = (b.active_cases > 0) || ((b.fmd_active_cases ?? 0) > 0) || risk === 'high' || b.disease_zone === 'outbreak';
@@ -1057,8 +1059,8 @@ export function GISMap({
           statText = hasReportAlert
             ? `🚨${b.active_cases > 0 ? `${b.active_cases} cases` : '1+ case'}`
             : isMonitoring
-            ? (b.nearest_outbreak_dist_km != null ? `⚠️${b.nearest_outbreak_dist_km.toFixed(1)}km` : '⚠️Buffer')
-            : '✅No report';
+              ? (b.nearest_outbreak_dist_km != null ? `⚠️${b.nearest_outbreak_dist_km.toFixed(1)}km` : '⚠️Buffer')
+              : '✅No report';
         }
       } else if (!isInScope) {
         statText = '—';
@@ -1076,7 +1078,7 @@ export function GISMap({
       } else if (activeLayer === 'movement') {
         const outbound = movementLabelRecords.filter(record => movementEndpointMatches(record, b, 'origin'));
         const inbound = movementLabelRecords.filter(record => movementEndpointMatches(record, b, 'destination'));
-        statText = `${outbound.reduce((total, record) => total + record.heads, 0)} out ? ${inbound.reduce((total, record) => total + record.heads, 0)} in (heads)`;
+        statText = `${outbound.reduce((total, record) => total + record.heads, 0)} out • ${inbound.reduce((total, record) => total + record.heads, 0)} in (heads)`;
       }
 
       const isGeographicallyRestricted = Boolean(scope && !scope.can_view_all_barangays);
@@ -1091,12 +1093,12 @@ export function GISMap({
       const pillClass = isHighlightedScope
         ? 'permanent-centroid-pill highlight-own-farm'
         : isDiseaseActive && b.is_report_alert_visible !== false && hasReportAlert
-        ? 'permanent-centroid-pill outbreak-site'
-        : isDiseaseActive && b.is_report_alert_visible !== false && isMonitoring
-        ? 'permanent-centroid-pill monitoring-buffer'
-        : isSubtleOut
-        ? 'permanent-centroid-pill subtle-out-of-scope'
-        : 'permanent-centroid-pill';
+          ? 'permanent-centroid-pill outbreak-site'
+          : isDiseaseActive && b.is_report_alert_visible !== false && isMonitoring
+            ? 'permanent-centroid-pill monitoring-buffer'
+            : isSubtleOut
+              ? 'permanent-centroid-pill subtle-out-of-scope'
+              : 'permanent-centroid-pill';
 
       const pillContent = isSubtleOut
         ? `<span class="pill-name text-slate-400 font-bold">${b.name}</span>`
@@ -1125,16 +1127,6 @@ export function GISMap({
   }, [leafletLib, barangaysByName, activeLayer, diseaseSubMode, simulatedStates, simulationColorMode, viewMode, selectedLivestockType, userScope, movementLabelRecords]);
 
   const isFarmerRole = (userScope?.role || '').toUpperCase() === 'FARMER' || userScope?.scope === 'OWN_BARANGAY';
-
-  // Fast signature of current simulation month state across all barangays so React-Leaflet GeoJSON updates on every playback frame
-  const simStateKey = useMemo(() => {
-    if (activeLayer !== 'disease' || diseaseSubMode !== 'simulation' || !simulatedStates) {
-      return 'none';
-    }
-    return Object.entries(simulatedStates)
-      .map(([k, v]) => `${k}:${v.cases}:${v.transmissionPressure?.toFixed(2) ?? 0}`)
-      .join('|');
-  }, [activeLayer, diseaseSubMode, simulatedStates]);
 
   const adjacentAlertList = useMemo(() => {
     if (!showAdjacentDiseaseAlerts) return [];
@@ -1494,47 +1486,47 @@ export function GISMap({
           onCirclingChange={onCirclingChange}
         />
       ) : (
-      <div className="w-full h-full">
-        <MapContainer
-          center={centerPosition}
-          zoom={13}
-          style={{ height: '100%', width: '100%' }}
-          zoomControl={false}
-        >
-          <FitBounds resetTrigger={resetTrigger} userScope={userScope} selectedBarangay={selectedBarangay} />
-          <MapResizeHandler />
+        <div className="w-full h-full">
+          <MapContainer
+            center={centerPosition}
+            zoom={13}
+            style={{ height: '100%', width: '100%' }}
+            zoomControl={false}
+          >
+            <FitBounds resetTrigger={resetTrigger} userScope={userScope} selectedBarangay={selectedBarangay} />
+            <MapResizeHandler />
 
-          <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-            referrerPolicy="strict-origin-when-cross-origin"
-          />
-
-          {/* Choropleth Polygon Boundaries: Key includes dataCount, outbreak toggles, and simStateKey so layer remounts immediately on simulation playback */}
-          <GeoJSON
-            ref={geoJsonRef}
-            key={`geojson-${activeLayer}-${selectedLivestockType || 'all'}-${diseaseSubMode}-${simulationColorMode}-${viewMode}-${selectedBarangay?.name || 'none'}-${dataCount}-${showAdjacentOutbreakColor && showAdjacentDiseaseAlerts ? 'col-on' : 'col-off'}-${simStateKey}`}
-            data={padreGarciaGeojson as unknown as FeatureCollection}
-            style={getGeoJSONStyle}
-            onEachFeature={onEachFeature}
-          />
-
-          {/* Permanent Centroid Labels for all 18 Barangays */}
-          {permanentLabels.map((lbl) => (
-            <Marker
-              key={`label-${lbl.name}`}
-              position={lbl.position}
-              icon={lbl.icon}
-              interactive={false}
+            <TileLayer
+              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+              url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+              referrerPolicy="strict-origin-when-cross-origin"
             />
-          ))}
 
-          {/* Pulsing Dots & Detailed Popups on Adjacent Outbreak Barangays (Active exclusively in Surveillance mode) */}
-          {adjacentPulsingDots.map((dot) => {
+            {/* Choropleth Polygon Boundaries: Keep mounted and restyle in place via setStyle() so timeline ticks never flash or tear down polygons */}
+            <GeoJSON
+              ref={geoJsonRef}
+              key={`geojson-${viewMode}-${dataCount > 0 ? 'ready' : 'loading'}`}
+              data={padreGarciaGeojson as unknown as FeatureCollection}
+              style={getGeoJSONStyle}
+              onEachFeature={onEachFeature}
+            />
+
+            {/* Permanent Centroid Labels for all 18 Barangays */}
+            {permanentLabels.map((lbl) => (
+              <Marker
+                key={`label-${lbl.name}`}
+                position={lbl.position}
+                icon={lbl.icon}
+                interactive={false}
+              />
+            ))}
+
+            {/* Pulsing Dots & Detailed Popups on Adjacent Outbreak Barangays (Active exclusively in Surveillance mode) */}
+            {adjacentPulsingDots.map((dot) => {
               const beaconIcon = leafletLib
                 ? leafletLib.divIcon({
-                    className: 'adjacent-disease-beacon-container',
-                    html: `
+                  className: 'adjacent-disease-beacon-container',
+                  html: `
                       <div class="adjacent-disease-pulse-beacon" title="Biosecurity Warning: Active disease report in neighboring Brgy. ${dot.alert.name}">
                         <div class="beacon-ring-1"></div>
                         <div class="beacon-ring-2"></div>
@@ -1542,9 +1534,9 @@ export function GISMap({
                         <div class="beacon-core-dot"></div>
                       </div>
                     `,
-                    iconSize: [24, 24],
-                    iconAnchor: [12, 12],
-                  })
+                  iconSize: [24, 24],
+                  iconAnchor: [12, 12],
+                })
                 : null;
 
               if (!beaconIcon) return null;
@@ -1617,36 +1609,36 @@ export function GISMap({
               );
             })}
 
-          {/* Routes sit above polygon fills; hit testing still prioritizes barangays. */}
-          {(activeLayer === 'movement' || showMovementOverlay) && (activeLayer !== 'movement' || movementDisplayMode !== 'density') && (
-            <Pane name="movement-routes" style={{zIndex: 450}}>
-              {groupMovementRoutes(movements).map((move, index) => {
-                const isSelected = selectedMovement?.id === move.id;
+            {/* Routes sit above polygon fills; hit testing still prioritizes barangays. */}
+            {(activeLayer === 'movement' || showMovementOverlay) && (activeLayer !== 'movement' || movementDisplayMode !== 'density') && (
+              <Pane name="movement-routes" style={{ zIndex: 450 }}>
+                {groupMovementRoutes(movements).map((move, index) => {
+                  const isSelected = selectedMovement?.id === move.id;
 
-                const color = isSelected ? '#38bdf8' : move.direction === 'INBOUND' ? '#2563eb' : move.direction === 'INTERNAL' ? '#10b981' : '#ef4444';
-                const positions = computeCurvedArc(move.from, move.to, 0.1 + (index % 3) * 0.05);
-                return <React.Fragment key={`route-${move.id}`}>
-                  <Polyline positions={positions} pathOptions={{color, weight: 3.5, opacity: isSelected ? 1 : 0.85, dashArray: '10, 10', className: isSelected ? 'movement-polyline-flow-selected' : 'movement-polyline-flow'}} eventHandlers={{click: event => selectMovementAt(event, move)}}>
+                  const color = isSelected ? '#38bdf8' : move.direction === 'INBOUND' ? '#2563eb' : move.direction === 'INTERNAL' ? '#10b981' : '#ef4444';
+                  const positions = computeCurvedArc(move.from, move.to, 0.1 + (index % 3) * 0.05);
+                  return <React.Fragment key={`route-${move.id}`}>
+                    <Polyline positions={positions} pathOptions={{ color, weight: 3.5, opacity: isSelected ? 1 : 0.85, dashArray: '10, 10', className: isSelected ? 'movement-polyline-flow-selected' : 'movement-polyline-flow' }} eventHandlers={{ click: event => selectMovementAt(event, move) }}>
 
-                  </Polyline>
-                  <CircleMarker
-                    center={move.from}
-                    radius={isSelected ? 6 : 4}
-                    pathOptions={{color: '#ffffff', fillColor: '#10b981', fillOpacity: 1, weight: 2}}
-                    eventHandlers={{click: event => selectMovementAt(event, move)}}
-                  />
-                  <CircleMarker
-                    center={move.to}
-                    radius={isSelected ? 7 : 5}
-                    pathOptions={{color: '#ffffff', fillColor: color, fillOpacity: 1, weight: 2}}
-                    eventHandlers={{click: event => selectMovementAt(event, move)}}
-                  />
-                </React.Fragment>;
-              })}
-            </Pane>
-          )}
-        </MapContainer>
-      </div>
+                    </Polyline>
+                    <CircleMarker
+                      center={move.from}
+                      radius={isSelected ? 6 : 4}
+                      pathOptions={{ color: '#ffffff', fillColor: '#10b981', fillOpacity: 1, weight: 2 }}
+                      eventHandlers={{ click: event => selectMovementAt(event, move) }}
+                    />
+                    <CircleMarker
+                      center={move.to}
+                      radius={isSelected ? 7 : 5}
+                      pathOptions={{ color: '#ffffff', fillColor: color, fillOpacity: 1, weight: 2 }}
+                      eventHandlers={{ click: event => selectMovementAt(event, move) }}
+                    />
+                  </React.Fragment>;
+                })}
+              </Pane>
+            )}
+          </MapContainer>
+        </div>
       )}
 
       {/* Height exaggeration controls thematic extrusion, not real terrain elevation. */}

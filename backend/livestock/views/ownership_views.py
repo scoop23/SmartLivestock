@@ -300,7 +300,12 @@ def ownership_transfer_list_create(request):
         require_action(user, "ownership_transfers", "read_all")
         records = scope_reviewer_queryset(LivestockOwnershipTransfer.objects.all(), user)
     records = records.select_related(
-        "livestock__livestock_type", "previous_owner__user", "new_owner__user", "reviewed_by"
+        "livestock__livestock_type",
+        "previous_owner__user",
+        "previous_owner__barangay",
+        "new_owner__user",
+        "new_owner__barangay",
+        "reviewed_by",
     )
     # Sales dashboards request seller-side approved events, not purchases.
     if role_name(user) == "FARMER" and request.query_params.get("direction") == "outgoing":
@@ -322,7 +327,11 @@ def ownership_transfer_list_create(request):
 def ownership_transfer_detail(request, pk):
     user = request.user
     qs = LivestockOwnershipTransfer.objects.select_for_update(of=("self",)).select_related(
-        "livestock__livestock_type", "previous_owner__user", "new_owner__user"
+        "livestock__livestock_type",
+        "previous_owner__user",
+        "previous_owner__barangay",
+        "new_owner__user",
+        "new_owner__barangay",
     )
     if role_name(user) == "FARMER":
         farmer = getattr(user, "farmer_profile", None)
