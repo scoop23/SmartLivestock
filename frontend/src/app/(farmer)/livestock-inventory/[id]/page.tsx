@@ -114,103 +114,27 @@ type UpdateInventoryPayload,
 import { LivestockMilkForecastTab } from "../livestock-milk-forecast-tab";
 import { LivestockPhotoManager } from "../livestock-photo-manager";
 import { OwnershipTransferPanel } from "../ownership-transfer-panel";
-
-const PRODUCTION_TYPE_CODES = {
-  milk: "MILK",
-  meat: "MEAT",
-  eggs: "EGGS",
-  wool: "WOOL",
-} as const;
-
-interface WeightLog {
-  id?: number;
-  date: string;
-  weight: number;
-  gain: number;
-  adg: number;
-  notes: string;
-}
-
-interface ProductionLog {
-  id: number;
-  date: string;
-  type: string;
-  quantity: number;
-  unit: string;
-  status: string;
-  notes: string;
-}
-
-interface ApiProductionRecord {
-  id: number;
-  barangay_name?: string | null;
-  farmer_name?: string;
-  livestock: number;
-  livestock_type_name?: string | null;
-  production_type?: string;
-  quantity: string | number;
-  unit: string;
-  record_date: string;
-  notes?: string;
-  status: string;
-  review_remarks?: string | null;
-  reviewed_by_name?: string | null;
-  reviewed_at?: string | null;
-  created_at: string;
-}
-
-function getApiErrorMessage(error: unknown, fallback: string): string {
-  const data = (error as { response?: { data?: unknown } })?.response?.data;
-  if (!data || typeof data !== "object") return fallback;
-
-  const messages = Object.values(data as Record<string, unknown>)
-    .flatMap((value) => Array.isArray(value) ? value : [value])
-    .filter((value): value is string => typeof value === "string");
-  return messages.join(" ") || fallback;
-}
-
-interface ApiWeightRecord {
-  id: number;
-  livestock: number;
-  tag_number?: string;
-  weight: string | number;
-  weighing_date: string;
-  notes?: string;
-  created_at: string;
-}
-
-interface ApiBreedingRecord {
-  id: number;
-  dam: number;
-  breeding_date: string;
-  breeding_type: string;
-  expected_due_date?: string | null;
-  status: "PENDING_CHECK" | "PREGNANT" | "CALVED" | "OPEN" | string;
-  sire_tag_or_code?: string;
-  notes?: string;
-}
-
-interface ApiFeedingRecord {
-  id: number;
-  livestock?: number | null;
-  feeding_date: string;
-  feed_type: string;
-  feed_name?: string;
-  quantity_kg: string | number;
-  feeding_time?: string;
-  notes?: string;
-}
-
-interface ApiDiseaseCase {
-  id: number;
-  livestock: number;
-  name: string;
-  affected_count: number;
-  record_date?: string | null;
-  status: string;
-  review_remarks?: string | null;
-  created_at: string;
-}
+import {
+  PRODUCTION_TYPE_CODES,
+  getApiErrorMessage,
+  type ApiBreedingRecord,
+  type ApiDiseaseCase,
+  type ApiFeedingRecord,
+  type ApiProductionRecord,
+  type ApiWeightRecord,
+  type ProductionLog,
+  type WeightLog,
+} from "./types";
+import {
+  EditBirthDateDialog,
+  RecordWeightDialog,
+  TargetWeightDialog,
+} from "./components/weight-dialogs";
+import {
+  CalvingDialog,
+  PassportDialog,
+} from "./components/calving-and-passport-dialogs";
+import { LogTreatmentDialog } from "./components/treatment-dialog";
 
 export default function LivestockDetailPage() {
   const searchParams = useSearchParams();
@@ -2811,261 +2735,43 @@ export default function LivestockDetailPage() {
       />
 
       {/* ── MODAL: EDIT BIRTH DATE ────────────────────────────────────────── */}
-      <Dialog open={isBirthDateDialogOpen && !isInactive} onOpenChange={setIsBirthDateDialogOpen}>
-        <DialogContent className="sm:max-w-md rounded-3xl p-6 bg-white border-slate-100 shadow-2xl">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-black text-slate-900 flex items-center gap-2">
-              <Calendar className="size-5 text-emerald-600" />
-              <span>Edit Birth Date for {activeItem.tagNumber}</span>
-            </DialogTitle>
-            <DialogDescription className="text-xs text-slate-500">
-              Updating the birth date automatically recalculates the animal&apos;s exact age, life stage classification, and breeding timelines.
-            </DialogDescription>
-          </DialogHeader>
+      <EditBirthDateDialog
+        open={isBirthDateDialogOpen && !isInactive}
+        onOpenChange={setIsBirthDateDialogOpen}
+        activeItem={activeItem}
+        editBirthDateValue={editBirthDateValue}
+        setEditBirthDateValue={setEditBirthDateValue}
+        isPending={updateBirthDateMutation.isPending}
+        onSave={(value) => updateBirthDateMutation.mutate(value)}
+      />
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              updateBirthDateMutation.mutate(editBirthDateValue || null);
-            }}
-            className="space-y-4 pt-2"
-          >
-            <div className="space-y-1.5">
-              <Label className="text-xs font-bold text-slate-700">Date of Birth</Label>
-              <Input
-                type="date"
-                max={localCalendarDateToday()}
-                value={editBirthDateValue}
-                onChange={(e) => setEditBirthDateValue(e.target.value)}
-                className="h-11 rounded-xl bg-slate-50 border-slate-200"
-              />
-              <p className="text-[11px] text-slate-500">
-                Current record: {activeItem.birthDate ? formatCalendarDate(activeItem.birthDate) : "Not recorded"}
-              </p>
-            </div>
-
-            {editBirthDateValue && (
-              <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-3 text-xs text-emerald-900">
-                <p className="font-bold flex items-center gap-1.5">
-                  <CheckCircle2 className="size-4 text-emerald-600" />
-                  Selected: {formatCalendarDate(editBirthDateValue)}
-                </p>
-                <p className="mt-1 text-emerald-800 text-[11px]">
-                  Saving this date will update the passport, growth tracking, and gestation analytics.
-                </p>
-              </div>
-            )}
-
-            <DialogFooter className="flex items-center justify-between pt-2">
-              {activeItem.birthDate ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setEditBirthDateValue("");
-                    updateBirthDateMutation.mutate(null);
-                  }}
-                  disabled={updateBirthDateMutation.isPending}
-                  className="text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50"
-                >
-                  Clear Date
-                </Button>
-              ) : <div />}
-
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setIsBirthDateDialogOpen(false)}
-                  className="rounded-xl text-xs font-bold"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={updateBirthDateMutation.isPending}
-                  className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs"
-                >
-                  {updateBirthDateMutation.isPending ? "Saving..." : "Save Birth Date"}
-                </Button>
-              </div>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={isWeighDialogOpen && !isInactive} onOpenChange={setIsWeighDialogOpen}>
-        <DialogContent className="sm:max-w-md rounded-3xl p-6 bg-white border-slate-100 shadow-2xl">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-black text-slate-900 flex items-center gap-2">
-              <Scale className="size-5 text-emerald-600" />
-              <span>Record New Weight for {activeItem.tagNumber}</span>
-            </DialogTitle>
-            <DialogDescription className="text-xs text-slate-500">
-              Enter the current weight. It will be added to the animal record.
-            </DialogDescription>
-          </DialogHeader>
-
-          <form onSubmit={handleAddWeight} className="space-y-4 py-3 text-xs">
-            <div className="space-y-1.5">
-              <Label className="font-bold text-slate-700">New Live Weight (kg) *</Label>
-              <Input
-                type="number"
-                step="0.1"
-                value={newWeight}
-                onChange={(e) => setNewWeight(e.target.value)}
-                className="rounded-xl border-slate-300 font-black text-lg h-11"
-                required
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="font-bold text-slate-700">Weighing Date *</Label>
-              <Input
-                type="date"
-                value={weighDate}
-                onChange={(e) => setWeighDate(e.target.value)}
-                className="rounded-xl border-slate-300"
-                required
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="font-bold text-slate-700">Notes</Label>
-              <Input
-                value={weighNotes}
-                onChange={(e) => setWeighNotes(e.target.value)}
-                placeholder="e.g. Weigh before morning feeding"
-                className="rounded-xl border-slate-300"
-              />
-            </div>
-
-            <div className="space-y-1.5 pt-1 border-t border-slate-100">
-              <div className="flex items-center justify-between">
-                <Label className="font-bold text-slate-700">Target Market Weight (kg)</Label>
-                <span className="text-[10px] text-slate-400 font-medium">Optional</span>
-              </div>
-              <Input
-                type="number"
-                step="0.5"
-                value={weighTargetWeight}
-                onChange={(e) => setWeighTargetWeight(e.target.value)}
-                placeholder="Leave blank if no target market weight"
-                className="rounded-xl border-slate-300"
-              />
-              <p className="text-[11px] text-slate-400">
-                Optional market or slaughter benchmark for this animal.
-              </p>
-            </div>
-
-            <DialogFooter className="gap-2 sm:gap-0 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setIsWeighDialogOpen(false)}
-                className="rounded-xl font-bold text-xs"
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                disabled={logWeightMutation.isPending}
-                className="rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs"
-              >
-                {logWeightMutation.isPending ? "Saving..." : "Save Weight Record"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <RecordWeightDialog
+        open={isWeighDialogOpen && !isInactive}
+        onOpenChange={setIsWeighDialogOpen}
+        tagNumber={activeItem.tagNumber}
+        newWeight={newWeight}
+        setNewWeight={setNewWeight}
+        weighDate={weighDate}
+        setWeighDate={setWeighDate}
+        weighNotes={weighNotes}
+        setWeighNotes={setWeighNotes}
+        weighTargetWeight={weighTargetWeight}
+        setWeighTargetWeight={setWeighTargetWeight}
+        isPending={logWeightMutation.isPending}
+        onSubmit={handleAddWeight}
+      />
 
       {/* ── MODAL: TARGET MARKET WEIGHT (OPTIONAL) ────────────────────────── */}
-      <Dialog open={isTargetWeightDialogOpen} onOpenChange={setIsTargetWeightDialogOpen}>
-        <DialogContent className="sm:max-w-md rounded-3xl p-6 bg-white border-slate-100 shadow-2xl">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-black text-slate-900 flex items-center gap-2">
-              <Target className="size-5 text-emerald-600" />
-              <span>Target Market Weight</span>
-            </DialogTitle>
-            <DialogDescription className="text-xs text-slate-500">
-              Target weight is completely optional. For dairy stock, breeders, or draft animals, you can leave this blank.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4 py-3 text-xs">
-            <div className="space-y-1.5">
-              <Label className="font-bold text-slate-700">Target Weight (kg, optional)</Label>
-              <Input
-                type="number"
-                step="0.5"
-                placeholder="e.g. 420 (or leave empty)"
-                value={targetWeightInput}
-                onChange={(e) => setTargetWeightInput(e.target.value)}
-                className="rounded-xl border-slate-300 font-bold text-base h-11"
-              />
-            </div>
-
-            <DialogFooter className="gap-2 sm:gap-0 pt-2 flex items-center justify-between">
-              {targetWeight !== null ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    if (activeItem?.id && typeof window !== "undefined") {
-                      localStorage.removeItem(`livestock_target_weight_${activeItem.id}`);
-                      setTargetWeightOverride({ id: activeItem.id, val: null });
-                    }
-                    setWeighTargetWeight("");
-                    setIsTargetWeightDialogOpen(false);
-                    toast.success("Target weight cleared (set to optional).");
-                  }}
-                  className="rounded-xl text-rose-600 hover:text-rose-700 hover:bg-rose-50 text-xs font-bold mr-auto"
-                >
-                  Clear Target
-                </Button>
-              ) : <div />}
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setIsTargetWeightDialogOpen(false)}
-                  className="rounded-xl font-bold text-xs"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  onClick={() => {
-                    const val = parseFloat(targetWeightInput);
-                    if (!isNaN(val) && val > 0) {
-                      if (activeItem?.id && typeof window !== "undefined") {
-                        localStorage.setItem(`livestock_target_weight_${activeItem.id}`, String(val));
-                        setTargetWeightOverride({ id: activeItem.id, val });
-                      }
-                      setWeighTargetWeight(String(val));
-                      toast.success(`Target weight set to ${val} kg.`);
-                    } else {
-                      if (activeItem?.id && typeof window !== "undefined") {
-                        localStorage.removeItem(`livestock_target_weight_${activeItem.id}`);
-                        setTargetWeightOverride({ id: activeItem.id, val: null });
-                      }
-                      setWeighTargetWeight("");
-                      toast.success("Target weight cleared.");
-                    }
-                    setIsTargetWeightDialogOpen(false);
-                  }}
-                  className="rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs"
-                >
-                  Save
-                </Button>
-              </div>
-            </DialogFooter>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <TargetWeightDialog
+        open={isTargetWeightDialogOpen}
+        onOpenChange={setIsTargetWeightDialogOpen}
+        activeItemId={activeItem?.id}
+        targetWeight={targetWeight}
+        targetWeightInput={targetWeightInput}
+        setTargetWeightInput={setTargetWeightInput}
+        setTargetWeightOverride={setTargetWeightOverride}
+        setWeighTargetWeight={setWeighTargetWeight}
+      />
 
       {/* ── MODAL: LOG PRODUCTION OUTPUT ──────────────────────────────────── */}
       {/* The profile already supplies the animal and production type, so start at Details. */}
@@ -3109,466 +2815,56 @@ export default function LivestockDetailPage() {
         recordId={submittedProductionId}
       />
 
-      <Dialog open={isCalvingDialogOpen && !isInactive} onOpenChange={setIsCalvingDialogOpen}>
-        <DialogContent
-          style={{ maxWidth: "680px" }}
-          className="w-[calc(100vw-1rem)] sm:w-[92vw] sm:max-w-[680px] max-h-[90dvh] overflow-y-auto rounded-2xl sm:rounded-3xl p-4 sm:p-6 bg-white border-slate-100 shadow-2xl"
-        >
-          <DialogHeader>
-            <DialogTitle className="text-lg font-black text-slate-900 flex items-center gap-2">
-              <Baby className="size-5 text-pink-600" />
-              <span>Record {terms.eventName} for Dam #{activeItem.tagNumber}</span>
-            </DialogTitle>
-            <DialogDescription className="text-xs text-slate-500">
-              Add newborn {terms.offspringName.toLowerCase()} and birth details to the animal records.
-            </DialogDescription>
-          </DialogHeader>
-
-          <form onSubmit={handleRecordCalving} className="space-y-4 py-2 text-xs">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="font-bold text-slate-700">{terms.offspringName} Ear Tag / Identifier</Label>
-                <Input
-                  value={newCalfData.tag}
-                  onChange={(e) => setNewCalfData({ ...newCalfData, tag: e.target.value })}
-                  placeholder="Auto-generated as NAME-001 when left blank"
-                  className="rounded-xl border-slate-300"
-                />
-                <p className="text-[11px] text-slate-500">Leave blank to assign the next number in your name-based tag sequence.</p>
-              </div>
-              <div className="space-y-1.5">
-                <Label className="font-bold text-slate-700">Offspring Gender *</Label>
-                <Select
-                  value={newCalfData.sex}
-                  onValueChange={(val: "FEMALE" | "MALE") => setNewCalfData({ ...newCalfData, sex: val })}
-                >
-                  <SelectTrigger className="rounded-xl border-slate-300">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="FEMALE">{terms.femaleOffspring}</SelectItem>
-                    <SelectItem value="MALE">{terms.maleOffspring}</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <LivestockBreedField
-              id="profile-offspring-breed"
-              species={activeItem.livestockTypeName}
-              label="Offspring Breed"
-              value={newCalfData.breed}
-              onChange={(breed) => setNewCalfData({ ...newCalfData, breed })}
-              placeholder={`Select ${activeItem.livestockTypeName} breed`}
-              customPlaceholder="Enter crossbreed or other breed"
-            />
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="font-bold text-slate-700">Birth Weight (kg)</Label>
-                <Input
-                  type="number"
-                  step="0.1"
-                  value={newCalfData.birthWeight}
-                  onChange={(e) => setNewCalfData({ ...newCalfData, birthWeight: e.target.value })}
-                  placeholder="e.g. 28.5"
-                  className="rounded-xl border-slate-300"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="font-bold text-slate-700">{terms.sireName} Tag / Breed Origin</Label>
-                <Input
-                  value={newCalfData.sireTag}
-                  onChange={(e) => setNewCalfData({ ...newCalfData, sireTag: e.target.value })}
-                  placeholder="e.g. BULL-2025-09"
-                  className="rounded-xl border-slate-300"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="font-bold text-slate-700">Calving / Birth Date *</Label>
-                <Input
-                  type="date"
-                  max={localCalendarDateToday()}
-                  value={newCalfData.date}
-                  onChange={(e) => setNewCalfData({ ...newCalfData, date: e.target.value })}
-                  className="rounded-xl border-slate-300"
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="font-bold text-slate-700">Calving Ease / Delivery</Label>
-                <Select
-                  value={newCalfData.ease}
-                  onValueChange={(val) => setNewCalfData({ ...newCalfData, ease: val })}
-                >
-                  <SelectTrigger className="rounded-xl border-slate-300">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="Normal / Unassisted">Normal / Unassisted</SelectItem>
-                    <SelectItem value="Assisted by Farmer">Assisted by Farmer</SelectItem>
-                    <SelectItem value="Veterinary Intervention">Veterinary Intervention</SelectItem>
-                    <SelectItem value="Mild Difficulty">Mild Difficulty</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="font-bold text-slate-700">Birth Notes &amp; Vitality</Label>
-              <Input
-                value={newCalfData.notes}
-                onChange={(e) => setNewCalfData({ ...newCalfData, notes: e.target.value })}
-                placeholder="e.g. Vigorous nursing within 1 hour, normal colostrum intake."
-                className="rounded-xl border-slate-300"
-              />
-            </div>
-
-            <DialogFooter className="pt-2 gap-2 sm:gap-0">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setIsCalvingDialogOpen(false)}
-                className="rounded-xl font-bold text-xs"
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                disabled={recordCalvingMutation.isPending}
-                className="rounded-xl bg-pink-700 hover:bg-pink-800 text-white font-bold text-xs"
-              >
-                {recordCalvingMutation.isPending ? "Recording..." : `Register ${terms.offspringName}`}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <CalvingDialog
+        open={isCalvingDialogOpen && !isInactive}
+        onOpenChange={setIsCalvingDialogOpen}
+        activeItem={activeItem}
+        terms={terms}
+        newCalfData={newCalfData}
+        setNewCalfData={setNewCalfData}
+        isPending={recordCalvingMutation.isPending}
+        onSubmit={handleRecordCalving}
+      />
 
       {/* ── MODAL: PRINT LGU PASSPORT ─────────────────────────────────────── */}
-      <Dialog open={isPassportDialogOpen} onOpenChange={setIsPassportDialogOpen}>
-        <DialogContent id="livestock-identity-pass" className="sm:max-w-md rounded-3xl p-6 bg-white border-slate-100 shadow-2xl max-h-[92vh] overflow-y-auto">
-          <DialogHeader className="text-center pb-2 border-b border-slate-100">
-            <div className="flex items-center justify-center gap-2 mb-1">
-              <div className="size-8 rounded-xl bg-emerald-700 text-white flex items-center justify-center font-black text-xs shadow-xs">
-                PG
-              </div>
-              <div className="text-left">
-                <p className="text-[10px] font-black uppercase text-slate-500 tracking-wider">
-                  Municipality of Padre Garcia &bull; Batangas
-                </p>
-                <p className="text-xs font-black text-slate-900">
-                  Office of the Municipal Agriculturist (MAO)
-                </p>
-              </div>
-            </div>
-            <DialogTitle className="text-base font-black text-slate-900 pt-1">
-              Official Livestock Identity Card
-            </DialogTitle>
-            <DialogDescription className="text-xs text-slate-500">
-              Livestock registry identity; inspection and movement approvals are checked separately
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4 py-2">
-            {/* ── Guidance Note: How This QR Code Works ── */}
-            <div className="p-3 rounded-xl bg-gradient-to-r from-emerald-50/90 via-teal-50/60 to-slate-50 border border-emerald-200/90 shadow-2xs space-y-1 text-left">
-              <div className="flex items-center gap-1.5 font-bold text-emerald-950 text-xs">
-                <Info className="size-3.5 text-emerald-700 shrink-0" />
-                <span>How this QR Code works:</span>
-              </div>
-              <p className="text-[11px] text-slate-600 leading-relaxed">
-                This real QR identifies this individual livestock record. Authorized staff scan it with SmartLivestock to retrieve current registry details; the QR itself does not prove ownership, health clearance, or movement approval.
-              </p>
-            </div>
-
-            {/* Visual QR Code & Photo Card */}
-            <div className="flex flex-col items-center justify-center p-5 bg-gradient-to-b from-slate-50 via-emerald-50/30 to-slate-50 rounded-2xl border-2 border-dashed border-emerald-300/80 text-center relative">
-              <div className="mx-auto shrink-0 mb-3">
-                {photoUrl ? (
-                  <img
-                    src={photoUrl}
-                    alt={activeItem.tagNumber}
-                    className="size-16 rounded-2xl object-cover border-2 border-emerald-600 shadow-md mx-auto"
-                  />
-                ) : (
-                  <div
-                    className={`relative size-16 rounded-2xl flex items-center justify-center overflow-hidden text-3xl bg-gradient-to-br border-2 border-emerald-300 shadow-md mx-auto ${avatar.bgGradient}`}
-                  >
-                    {speciesImageUrl ? (
-                      <Image src={speciesImageUrl} alt="Carabao" fill sizes="64px" className="object-cover" />
-                    ) : avatar.emoji}
-                  </div>
-                )}
-              </div>
-
-              {/* Generate a standards-compliant QR from the canonical inventory ID. */}
-              <div className="p-3 bg-white rounded-2xl shadow-md border border-slate-200 mb-2">
-                {livestockQrDataUrl ? (
-                  <Image className="size-36" src={livestockQrDataUrl} width={144} height={144} unoptimized alt={`Livestock identity QR for ${activeItem.tagNumber}`} />
-                ) : livestockQrError ? (
-                  <div role="alert" className="flex size-36 items-center justify-center text-center text-xs text-rose-700">QR generation failed. Reopen the ID card to retry.</div>
-                ) : activeItem.entryType === "INDIVIDUAL" && activeItem.quantity === 1 ? (
-                  <div className="flex size-36 items-center justify-center text-xs text-slate-500">Preparing QR…</div>
-                ) : (
-                  <div className="flex size-36 items-center justify-center text-center text-xs text-slate-500">A QR identity is available for individual animals only.</div>
-                )}
-              </div>
-
-              <p className="font-mono font-black text-base text-slate-900 tracking-wider">
-                {activeItem.tagNumber}
-              </p>
-              <div className="flex items-center gap-1.5 justify-center mt-1">
-                {activeItem.status === "APPROVED" ? (
-                  <Badge className="bg-emerald-600 text-white font-black text-[10px]">
-                    ✓ MAO APPROVED
-                  </Badge>
-                ) : activeItem.status === "VERIFIED" ? (
-                  <Badge className="bg-blue-600 text-white font-black text-[10px]">
-                    ✓ SIBAT VERIFIED
-                  </Badge>
-                ) : (
-                  <Badge className="bg-amber-100 text-amber-900 border border-amber-300 font-bold text-[10px]">
-                    PENDING REVIEW
-                  </Badge>
-                )}
-                {activeItem.batchCode && (
-                  <Badge variant="outline" className="text-[10px] font-mono font-bold text-slate-600">
-                    Herd: {activeItem.batchCode}
-                  </Badge>
-                )}
-              </div>
-            </div>
-
-            {/* Biometric & Veterinary Details */}
-            <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 text-xs space-y-2">
-              <div className="flex justify-between items-center pb-1.5 border-b border-slate-200">
-                <span className="text-slate-500 font-medium">Species &amp; Breed:</span>
-                <span className="font-bold text-slate-900">{activeItem.livestockTypeName} &bull; {activeItem.breed}</span>
-              </div>
-              <div className="flex justify-between items-center pb-1.5 border-b border-slate-200">
-                <span className="text-slate-500 font-medium">Sex &amp; Weight:</span>
-                <span className="font-bold text-slate-900">{activeItem.sex || "Female"} &bull; {latestWeight} kg</span>
-              </div>
-              <div className="flex justify-between items-center pb-1.5 border-b border-slate-200">
-                <span className="text-slate-500 font-medium">Last Vaccination:</span>
-                <span className="font-bold text-emerald-700">{activeItem.lastVaccinationDate || "No Record"}</span>
-              </div>
-              <p className="text-emerald-800 font-bold text-[11px] pt-1 text-center">
-                Padre Garcia Municipal Agriculture Office &bull; Livestock Registry Identity Card
-              </p>
-            </div>
-          </div>
-
-          <DialogFooter className="gap-2 sm:gap-0 pt-2 border-t border-slate-100 flex items-center justify-between">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setIsPassportDialogOpen(false)}
-              className="livestock-id-pass-action rounded-xl font-bold text-xs flex-1"
-            >
-              Close
-            </Button>
-            <Button
-              type="button"
-              disabled={!livestockQrDataUrl}
-              variant="outline"
-              onClick={() => {
-                const link = document.createElement("a");
-                link.href = livestockQrDataUrl;
-                link.download = `livestock-qr-${activeItem.id}.png`;
-                link.click();
-              }}
-              className="livestock-id-pass-action rounded-xl font-bold text-xs flex-1 gap-1.5"
-            >
-              <Download className="size-3.5" /> Download QR
-            </Button>
-            <Button
-              type="button"
-              disabled={!livestockQrDataUrl}
-              onClick={(event) => printElement(event.currentTarget.closest<HTMLElement>("#livestock-identity-pass"))}
-              className="livestock-id-pass-action rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs flex-1 gap-1.5 cursor-pointer shadow-sm"
-            >
-              <Printer className="size-3.5" /> Print Animal ID
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <PassportDialog
+        open={isPassportDialogOpen}
+        onOpenChange={setIsPassportDialogOpen}
+        activeItem={activeItem}
+        photoUrl={photoUrl}
+        avatar={avatar}
+        speciesImageUrl={speciesImageUrl}
+        livestockQrDataUrl={livestockQrDataUrl}
+        livestockQrError={livestockQrError}
+        latestWeight={latestWeight}
+      />
 
       {/* ── MODAL: LOG TREATMENT ─────────────────────────────────────────── */}
-      <Dialog open={isTreatmentDialogOpen && !isInactive} onOpenChange={setIsTreatmentDialogOpen}>
-        <DialogContent
-          style={{ maxWidth: "680px" }}
-          className="w-[calc(100vw-1rem)] sm:w-[92vw] sm:max-w-[680px] max-h-[90dvh] overflow-y-auto rounded-2xl sm:rounded-3xl p-4 sm:p-6 bg-white border-slate-100 shadow-2xl"
-        >
-          <DialogHeader>
-            <DialogTitle className="text-lg font-black text-slate-900 flex items-center gap-2">
-              <Pill className="size-5 text-teal-600" />
-              <span>Log Treatment for {activeItem?.tagNumber}</span>
-            </DialogTitle>
-            <DialogDescription className="text-xs text-slate-500">
-              Record medication, antibiotic treatments, deworming, or therapeutic care administered to this animal.
-            </DialogDescription>
-          </DialogHeader>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              addTreatmentMutation.mutate();
-            }}
-            className="space-y-4 pt-2"
-          >
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <Label className="text-xs font-bold text-slate-700">Treatment Date *</Label>
-                <Input
-                  type="date"
-                  value={treatmentDate}
-                  onChange={(e) => setTreatmentDate(e.target.value)}
-                  max={localCalendarDateToday()}
-                  className="rounded-xl mt-1 text-xs"
-                  required
-                />
-              </div>
-
-              <div>
-                <Label className="text-xs font-bold text-slate-700">Treatment Category *</Label>
-                <Select value={treatmentType} onValueChange={setTreatmentType}>
-                  <SelectTrigger className="rounded-xl mt-1 text-xs">
-                    <SelectValue placeholder="Select category" />
-                  </SelectTrigger>
-                  <SelectContent className="rounded-xl">
-                    <SelectItem value="ANTIBIOTIC">Antibiotic</SelectItem>
-                    <SelectItem value="DEWORMER">Dewormer / Anthelmintic</SelectItem>
-                    <SelectItem value="VITAMIN_MINERAL">Vitamin / Mineral Supplement</SelectItem>
-                    <SelectItem value="VACCINE">Vaccine</SelectItem>
-                    <SelectItem value="ANTI_INFLAMMATORY">Anti-inflammatory / Pain</SelectItem>
-                    <SelectItem value="TOPICAL_WOUND">Topical / Wound Care</SelectItem>
-                    <SelectItem value="HORMONAL">Hormonal Therapy</SelectItem>
-                    {["MALE", "M"].includes((activeItem?.sex || "").trim().toUpperCase()) && (
-                      <SelectItem value="CASTRATION">Castration / Surgical Neutering</SelectItem>
-                    )}
-                    <SelectItem value="OTHER">Other Intervention</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                {treatmentType === "CASTRATION" && (
-                  <div className="mb-3 rounded-xl border border-purple-200 bg-purple-50/80 p-3 text-xs font-medium text-purple-950">
-                    <strong className="font-bold block mb-0.5">⚲ Automatic Steer Status Update</strong>
-                    Saving this castration procedure logs the veterinary record and automatically updates {activeItem?.tagNumber || "this animal"}&apos;s sex status to <strong>Castrated</strong>, removing him from active bull breeding exposure.
-                  </div>
-                )}
-                <Label className="text-xs font-bold text-slate-700">Medication / Procedure *</Label>
-                <Input
-                  placeholder="e.g. Penicillin, Ivermectin"
-                  value={medicationName}
-                  onChange={(e) => setMedicationName(e.target.value)}
-                  className="rounded-xl mt-1 text-xs"
-                  required
-                />
-              </div>
-
-              <div>
-                <Label className="text-xs font-bold text-slate-700">Dosage</Label>
-                <Input
-                  placeholder="e.g. 10 mL, 2 boluses"
-                  value={dosage}
-                  onChange={(e) => setDosage(e.target.value)}
-                  className="rounded-xl mt-1 text-xs"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <Label className="text-xs font-bold text-slate-700">Route of Administration</Label>
-                <Select value={route} onValueChange={setRoute}>
-                  <SelectTrigger className="rounded-xl mt-1 text-xs">
-                    <SelectValue placeholder="Select route" />
-                  </SelectTrigger>
-                  <SelectContent className="rounded-xl">
-                    <SelectItem value="Intramuscular (IM)">Intramuscular (IM)</SelectItem>
-                    <SelectItem value="Subcutaneous (SC)">Subcutaneous (SC)</SelectItem>
-                    <SelectItem value="Oral (Drench/Bolus)">Oral (Drench/Bolus)</SelectItem>
-                    <SelectItem value="Topical / Pour-on">Topical / Pour-on</SelectItem>
-                    <SelectItem value="Intravenous (IV)">Intravenous (IV)</SelectItem>
-                    <SelectItem value="Intrauterine">Intrauterine</SelectItem>
-                    <SelectItem value="Surgical / Physical Procedure">Surgical / Physical Procedure</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div>
-                <Label className="text-xs font-bold text-slate-700">Administered By</Label>
-                <Input
-                  placeholder="e.g. Dr. Santos / Self"
-                  value={administeredBy}
-                  onChange={(e) => setAdministeredBy(e.target.value)}
-                  className="rounded-xl mt-1 text-xs"
-                />
-              </div>
-            </div>
-
-            <div>
-              <Label className="text-xs font-bold text-slate-700">Reason / Diagnosis</Label>
-              <Input
-                placeholder="e.g. Coughing, routine parasite prevention"
-                value={treatmentReason}
-                onChange={(e) => setTreatmentReason(e.target.value)}
-                className="rounded-xl mt-1 text-xs"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <Label className="text-xs font-bold text-slate-700">Follow-up Date (Optional)</Label>
-                <Input
-                  type="date"
-                  value={treatmentFollowUpDate}
-                  onChange={(e) => setTreatmentFollowUpDate(e.target.value)}
-                  min={localCalendarDateToday()}
-                  className="rounded-xl mt-1 text-xs"
-                />
-              </div>
-
-              <div>
-                <Label className="text-xs font-bold text-slate-700">Field Notes</Label>
-                <Input
-                  placeholder="Observations, withdrawal period"
-                  value={treatmentNotes}
-                  onChange={(e) => setTreatmentNotes(e.target.value)}
-                  className="rounded-xl mt-1 text-xs"
-                />
-              </div>
-            </div>
-
-            <DialogFooter className="pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setIsTreatmentDialogOpen(false)}
-                className="rounded-xl text-xs font-bold border-slate-300"
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                disabled={addTreatmentMutation.isPending || !medicationName.trim()}
-                className="rounded-xl text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white"
-              >
-                {addTreatmentMutation.isPending ? "Logging..." : "Save Treatment"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <LogTreatmentDialog
+        open={isTreatmentDialogOpen && !isInactive}
+        onOpenChange={setIsTreatmentDialogOpen}
+        activeItem={activeItem}
+        treatmentDate={treatmentDate}
+        setTreatmentDate={setTreatmentDate}
+        treatmentType={treatmentType}
+        setTreatmentType={setTreatmentType}
+        medicationName={medicationName}
+        setMedicationName={setMedicationName}
+        dosage={dosage}
+        setDosage={setDosage}
+        route={route}
+        setRoute={setRoute}
+        administeredBy={administeredBy}
+        setAdministeredBy={setAdministeredBy}
+        treatmentReason={treatmentReason}
+        setTreatmentReason={setTreatmentReason}
+        treatmentFollowUpDate={treatmentFollowUpDate}
+        setTreatmentFollowUpDate={setTreatmentFollowUpDate}
+        treatmentNotes={treatmentNotes}
+        setTreatmentNotes={setTreatmentNotes}
+        isPending={addTreatmentMutation.isPending}
+        onSubmit={() => addTreatmentMutation.mutate()}
+      />
     </>
   );
 }
